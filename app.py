@@ -126,7 +126,8 @@ def parse_moto_text(flat, url="", titre=""):
     }
 
 def clean_moto_row(r):
-    num = lambda s: int(re.sub(r"\D", "", s)) if s and re.search(r"\d", s) else None
+    r = {k: (None if pd.isna(v) else v) for k, v in r.items()}   # NaN -> None
+    num = lambda s: int(re.sub(r"\D", "", str(s))) if s is not None and re.search(r"\d", str(s)) else None
     titre = (r.get("titre") or "").strip()
     ym = re.search(r"\b((?:19|20)\d{2})\b\s*$", titre)
     annee = int(ym.group(1)) if ym else None
