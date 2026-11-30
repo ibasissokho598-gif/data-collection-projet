@@ -72,26 +72,27 @@ def scrape_books(n_pages, with_details, progress):
 
 
 def parse_gaaraas_card(text):
-    """Découpe le texte d'une annonce (même format que dans le notebook Selenium)."""
-    lines = [l.strip() for l in text.split("\n") if l.strip()]
-    titre = lines[0] if lines else ""
-    m = re.match(r"^(\d{4})\s+(\S+)\s*(.*)$", titre)
-    annee, marque, modele = (int(m.group(1)), m.group(2), m.group(3)) if m else (None, None, None)
-
-    def after(label):
-        for i, l in enumerate(lines):
-            if l.upper().startswith(label) and i + 1 < len(lines):
-                return lines[i + 1]
-        return None
-
-    prix = after("PRIX")
-    km = after("KILOMÉTRAGE")
+    """Analyse le texte d'une annonce, quel que soit son découpage en lignes."""
+    flat = re.sub(r"\s+", " ", text).strip()
     num = lambda s: int(re.sub(r"\D", "", s)) if s and re.search(r"\d", s) else None
+
+    annee = marque = modele = None
+    m = re.search(r"\b((?:19|20)\d{2}) (\S+) (.+?) (?=Dakar|PRIX|CFA|$)", flat)
+    if m:
+        annee, marque, modele = int(m.group(1)), m.group(2), m.group(3).strip()
+    else:  # annonce sans année
+        m = re.match(r"(\S+) (.+?) (?=Dakar|PRIX|CFA|$)", flat)
+        if m:
+            marque, modele = m.group(1), m.group(2).strip()
+
+    p = re.search(r"CFA\s*([\d ]+\d)", flat)
+    k = re.search(r"([\d ]*\d) ?KM\b", flat, re.I)
     return {
         "marque": marque, "modele": modele, "annee": annee,
-        "prix": num(prix), "kilometrage": num(km),
-        "boite": "Manuelle" if "Manuelle" in text else ("Automatique" if "Automatique" in text else None),
-        "region": "Dakar" if "Dakar" in text else None,
+        "prix": num(p.group(1)) if p else None,
+        "kilometrage": num(k.group(1)) if k else None,
+        "boite": "Manuelle" if "Manuelle" in flat else ("Automatique" if "Automatique" in flat else None),
+        "region": "Dakar" if "Dakar" in flat else None,
     }
 
 
@@ -118,7 +119,7 @@ def scrape_gaaraas(n_pages, progress):
             r = requests.get(GAARAAS_URL.format(page=p), headers=HEADERS, timeout=20)
             if r.status_code == 200:
                 soup = BeautifulSoup(r.text, "html.parser")
-                texts = [c.get_text("\n") for c in soup.select("a.common-ad-card")]
+                texts = [c.get_text(" ") for c in soup.select("a.common-ad-card")]
         if not texts:  # repli Selenium
             from selenium.webdriver.common.by import By
             if driver is None:
